@@ -22,13 +22,6 @@ async function telegram(method: string, body: Record<string, unknown>) {
   return data.result;
 }
 
-function startPayload(text: string | undefined): string | null {
-  if (!text) return null;
-  const m = text.trim().match(/^\/start(?:@\w+)?(?:\s+(.+))?$/i);
-  if (!m) return null;
-  return (m[1] || "").trim() || "";
-}
-
 function nextRemindAt(iso: string, interval: string | null): string {
   const d = new Date(iso);
   const kind = (interval || "daily").toLowerCase();
@@ -38,77 +31,19 @@ function nextRemindAt(iso: string, interval: string | null): string {
   return d.toISOString();
 }
 
-async function linkTelegramAccounts() {
-  if (!TELEGRAM_TOKEN) return { linked: 0 };
+async function telegramWebhookSecret() {
+  const cronSecret = Deno.env.get("CRON_SECRET") || "wealthmap";
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cronSecret));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
-  const { data: state } = await supabase
-    .from("telegram_bot_state")
-    .select("last_update_id")
-    .eq("id", 1)
-    .maybeSingle();
-
-  const offset = Number(state?.last_update_id || 0) + 1;
-  const updates = await telegram("getUpdates", {
-    offset,
-    timeout: 0,
+async function ensureTelegramWebhook() {
+  if (!TELEGRAM_TOKEN || !SUPABASE_URL) return;
+  await telegram("setWebhook", {
+    url: `${SUPABASE_URL}/functions/v1/telegram-bot`,
+    secret_token: await telegramWebhookSecret(),
     allowed_updates: ["message"],
   });
-
-  let maxId = Number(state?.last_update_id || 0);
-  let linked = 0;
-
-  for (const update of updates || []) {
-    const updateId = Number(update.update_id || 0);
-    if (updateId > maxId) maxId = updateId;
-    const msg = update.message;
-    const chatId = msg?.chat?.id;
-    if (!chatId) continue;
-
-    const payload = startPayload(msg?.text);
-    if (payload === null) continue;
-
-    if (!payload) {
-      await telegram("sendMessage", {
-        chat_id: chatId,
-        text: "Open WealthMap → Settings → Telegram reminders, then tap Connect Telegram so I know where to send reminders.",
-      }).catch(() => {});
-      continue;
-    }
-
-    const { data: settings } = await supabase
-      .from("user_settings")
-      .select("id, created_by")
-      .eq("telegram_link_code", payload)
-      .maybeSingle();
-
-    if (!settings) {
-      await telegram("sendMessage", {
-        chat_id: chatId,
-        text: "That connect code was not found. Open WealthMap Settings and tap Connect Telegram again.",
-      }).catch(() => {});
-      continue;
-    }
-
-    await supabase
-      .from("user_settings")
-      .update({
-        telegram_chat_id: String(chatId),
-        telegram_username: msg?.from?.username || msg?.chat?.username || null,
-      })
-      .eq("id", settings.id);
-
-    await telegram("sendMessage", {
-      chat_id: chatId,
-      text: "WealthMap is linked. Your reminders will arrive here.",
-    }).catch(() => {});
-    linked += 1;
-  }
-
-  if (maxId > Number(state?.last_update_id || 0)) {
-    await supabase.from("telegram_bot_state").upsert({ id: 1, last_update_id: maxId });
-  }
-
-  return { linked };
 }
 
 serve(async (req) => {
@@ -137,7 +72,10 @@ serve(async (req) => {
       if (log) logId = log.id;
     } catch (_) {}
 
-    const linkResult = TELEGRAM_TOKEN ? await linkTelegramAccounts() : { linked: 0 };
+    if (!TELEGRAM_TOKEN) {
+      throw new Error("TELEGRAM_TOKEN not configured");
+    }
+    await ensureTelegramWebhook();
 
     const nowIso = new Date().toISOString();
     const { data: due, error: dueErr } = await supabase
@@ -170,23 +108,21 @@ serve(async (req) => {
           continue;
         }
 
-        const when = new Date(reminder.remind_at).toLocaleString("en-IN", {
-          timeZone: reminder.timezone || "Asia/Kolkata",
-          day: "numeric",
-          month: "short",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+        const escapeHtml = (value: string) =>
+          value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const lines = [
-          `WealthMap reminder`,
-          reminder.title,
-          reminder.notes ? reminder.notes : null,
-          when,
-        ].filter(Boolean);
+          `💜  <b>${escapeHtml(String(reminder.title || "Reminder"))}</b>`,
+          reminder.notes ? `\n💙  <i>${escapeHtml(String(reminder.notes))}</i>` : null,
+        ].filter((line) => line !== null);
 
         await telegram("sendMessage", {
           chat_id: chatId,
           text: lines.join("\n"),
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+          reply_markup: {
+            inline_keyboard: [[{ text: "Open reminders", url: "https://asrithkaronnon.github.io/WealthMap/#/reminders" }]],
+          },
         });
 
         if (ownerId) {
@@ -238,11 +174,11 @@ serve(async (req) => {
       await supabase.from("automation_logs").update({
         status: "completed",
         records_processed: results.filter((r) => r.status === "sent").length,
-        message: `Linked ${linkResult.linked}, sent ${results.filter((r) => r.status === "sent").length}`,
+        message: `Sent ${results.filter((r) => r.status === "sent").length}`,
       }).eq("id", logId);
     }
 
-    return new Response(JSON.stringify({ linked: linkResult.linked, processed: (due || []).length, results }), {
+    return new Response(JSON.stringify({ processed: (due || []).length, results }), {
       headers: { "Content-Type": "application/json" },
     });
   } catch (error: any) {
