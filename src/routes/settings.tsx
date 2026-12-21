@@ -6,8 +6,16 @@ import {
   Sun, Moon, Monitor, ShieldCheck, 
   User, 
   Trash2, ChevronDown, Plus, Minus, Sliders, X, ChevronUp, KeyRound,
-  BarChart3, LogOut
+  BarChart3, LogOut, AlarmClock, Send
 } from 'lucide-react';
+import { toast } from '../lib/useToastStore';
+import {
+  DEFAULT_REMINDER_TZ,
+  loadTelegramSettings,
+  makeLinkCode,
+  saveTelegramFields,
+  telegramBotUrl,
+} from '../lib/reminders';
 import { Button } from '../components/ui/Button';
 import { MobilePageHeader } from '../components/ui/MobilePageHeader';
 import { SEED } from '../lib/supabaseMock';
@@ -52,6 +60,15 @@ export const Settings: React.FC = () => {
   const [newBudgetCategory, setNewBudgetCategory] = useState('');
   const [newBudgetCustomName, setNewBudgetCustomName] = useState('');
   const [newBudgetAmount, setNewBudgetAmount] = useState<number>(0);
+
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [telegramUsername, setTelegramUsername] = useState('');
+  const [telegramLinkCode, setTelegramLinkCode] = useState('');
+  const [telegramLinked, setTelegramLinked] = useState(false);
+  const [telegramAvailable, setTelegramAvailable] = useState(true);
+  const [telegramSaving, setTelegramSaving] = useState(false);
+  const [telegramMsg, setTelegramMsg] = useState('');
+  const [reminderTimezone, setReminderTimezone] = useState(DEFAULT_REMINDER_TZ);
 
 
 
@@ -113,7 +130,99 @@ export const Settings: React.FC = () => {
       }
     };
     fetchBudgets();
+
+    loadTelegramSettings().then((tg) => {
+      setTelegramAvailable(tg.available);
+      setTelegramChatId(tg.telegram_chat_id || '');
+      setTelegramUsername(tg.telegram_username || '');
+      setTelegramLinkCode(tg.telegram_link_code || '');
+      setTelegramLinked(!!tg.telegram_chat_id);
+      setReminderTimezone(tg.reminder_timezone || DEFAULT_REMINDER_TZ);
+    });
   }, []);
+
+  useEffect(() => {
+    if (activeSection !== 'telegram' || telegramLinked) return;
+    const id = window.setInterval(() => {
+      loadTelegramSettings().then((tg) => {
+        if (tg.telegram_chat_id) {
+          setTelegramChatId(tg.telegram_chat_id);
+          setTelegramUsername(tg.telegram_username || '');
+          setTelegramLinked(true);
+          setTelegramMsg('Telegram is connected.');
+        }
+      });
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [activeSection, telegramLinked]);
+
+  const refreshTelegram = async () => {
+    const tg = await loadTelegramSettings();
+    setTelegramAvailable(tg.available);
+    setTelegramChatId(tg.telegram_chat_id || '');
+    setTelegramUsername(tg.telegram_username || '');
+    setTelegramLinkCode(tg.telegram_link_code || '');
+    setTelegramLinked(!!tg.telegram_chat_id);
+    setReminderTimezone(tg.reminder_timezone || DEFAULT_REMINDER_TZ);
+    return tg;
+  };
+
+  const connectTelegram = async () => {
+    setTelegramSaving(true);
+    setTelegramMsg('');
+    try {
+      const code = telegramLinkCode || makeLinkCode();
+      await saveTelegramFields({
+        telegram_link_code: code,
+        reminder_timezone: reminderTimezone || DEFAULT_REMINDER_TZ,
+      });
+      setTelegramLinkCode(code);
+      window.open(telegramBotUrl(code), '_blank', 'noopener,noreferrer');
+      setTelegramMsg('Open the bot and tap Start. This page will update when it is linked.');
+    } catch (err: any) {
+      setTelegramMsg(`Error: ${err.message || 'Could not start Telegram connect'}`);
+    } finally {
+      setTelegramSaving(false);
+    }
+  };
+
+  const saveTelegramManual = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTelegramSaving(true);
+    setTelegramMsg('');
+    try {
+      const chatId = telegramChatId.trim();
+      await saveTelegramFields({
+        telegram_chat_id: chatId || null,
+        reminder_timezone: reminderTimezone || DEFAULT_REMINDER_TZ,
+      });
+      setTelegramLinked(!!chatId);
+      setTelegramMsg(chatId ? 'Telegram details saved.' : 'Telegram chat ID cleared.');
+      toast.success('Telegram settings saved');
+    } catch (err: any) {
+      setTelegramMsg(`Error: ${err.message || 'Could not save'}`);
+    } finally {
+      setTelegramSaving(false);
+    }
+  };
+
+  const disconnectTelegram = async () => {
+    setTelegramSaving(true);
+    try {
+      await saveTelegramFields({
+        telegram_chat_id: null,
+        telegram_username: null,
+      });
+      setTelegramChatId('');
+      setTelegramUsername('');
+      setTelegramLinked(false);
+      setTelegramMsg('Telegram disconnected.');
+    } catch (err: any) {
+      setTelegramMsg(`Error: ${err.message || 'Could not disconnect'}`);
+    } finally {
+      setTelegramSaving(false);
+    }
+  };
 
   const handlePasswordUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -384,6 +493,23 @@ export const Settings: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => navigate({ to: '/reminders' })}
+          className="clay rounded-[1.2rem] p-4 flex items-center justify-between cursor-pointer min-h-[44px] mb-2"
+        >
+          <div className="flex items-center gap-4">
+            <div className="h-10 w-10 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
+              <AlarmClock className="h-5 w-5 text-amber-500" />
+            </div>
+            <div className="flex flex-col text-left">
+              <span className="text-[14px] font-semibold text-foreground">Reminders</span>
+              <span className="text-[11px] font-medium text-muted-foreground/60">One-time and repeating Telegram reminders</span>
+            </div>
+          </div>
+          <ChevronDown className="h-4 w-4 text-muted-foreground/50 -rotate-90" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => navigate({ to: '/insights' })}
           className="clay rounded-[1.2rem] p-4 flex items-center justify-between cursor-pointer min-h-[44px] mb-2"
         >
@@ -465,6 +591,81 @@ export const Settings: React.FC = () => {
 
                 <Button type="submit" loading={profileLoading} className="py-2 px-4 text-xs font-bold cursor-pointer">
                   Save Profile Details
+                </Button>
+              </form>
+            </div>
+          )}
+        </div>
+
+        {/* TELEGRAM REMINDERS */}
+        <div className="clay rounded-[1.2rem] overflow-hidden flex flex-col transition-colors">
+          <div onClick={() => setActiveSection(activeSection === 'telegram' ? null : 'telegram')} className="p-4 flex items-center justify-between cursor-pointer hover:bg-accent/50">
+            <div className="flex items-center gap-4">
+              <div className="h-10 w-10 rounded-full bg-sky-500/10 flex items-center justify-center shrink-0">
+                <Send className="h-5 w-5 text-sky-500" />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[14px] font-semibold text-foreground">Telegram reminders</span>
+                <span className="text-[11px] font-medium text-muted-foreground/60">
+                  {telegramLinked ? `Connected${telegramUsername ? ` as @${telegramUsername}` : ''}` : 'Connect the bot so reminders can reach you'}
+                </span>
+              </div>
+            </div>
+            <ChevronDown className={`h-4 w-4 text-muted-foreground/50 transition-transform duration-200 ${activeSection === 'telegram' ? '' : '-rotate-90'}`} />
+          </div>
+          {activeSection === 'telegram' && (
+            <div className="p-4 border-t border-border/50 bg-muted/10 flex flex-col gap-4">
+              {telegramMsg && (
+                <div className={`p-3 rounded-lg border text-xs font-semibold ${
+                  telegramMsg.startsWith('Error')
+                    ? 'bg-destructive/10 border-destructive/25 text-destructive'
+                    : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-500'
+                }`}>
+                  {telegramMsg}
+                </div>
+              )}
+              {!telegramAvailable && (
+                <p className="text-xs text-muted-foreground">Telegram settings will appear here after they are enabled for this account.</p>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Open @WealthMap_bot and tap Start. After that, reminders are sent to your Telegram chat.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" loading={telegramSaving} onClick={connectTelegram} className="py-2 px-4 text-xs font-bold">
+                  Connect Telegram
+                </Button>
+                <Button type="button" variant="outline" onClick={() => refreshTelegram()} className="py-2 px-4 text-xs font-bold">
+                  Check connection
+                </Button>
+                {telegramLinked && (
+                  <Button type="button" variant="outline" onClick={disconnectTelegram} className="py-2 px-4 text-xs font-bold text-rose-500">
+                    Disconnect
+                  </Button>
+                )}
+              </div>
+              <form onSubmit={saveTelegramManual} className="space-y-3">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-bold text-muted-foreground">Telegram chat ID</label>
+                  <input
+                    type="text"
+                    value={telegramChatId}
+                    onChange={(e) => setTelegramChatId(e.target.value)}
+                    placeholder="Filled automatically after you connect"
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/45"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-bold text-muted-foreground">Timezone</label>
+                  <input
+                    type="text"
+                    value={reminderTimezone}
+                    onChange={(e) => setReminderTimezone(e.target.value)}
+                    placeholder="Asia/Kolkata"
+                    className="w-full px-3 py-2 rounded-lg border border-border bg-background text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/45"
+                  />
+                </div>
+                <Button type="submit" loading={telegramSaving} className="py-2 px-4 text-xs font-bold">
+                  Save Telegram details
                 </Button>
               </form>
             </div>

@@ -510,6 +510,7 @@ export function initializeMockDatabase() {
       user_id: 'u0000000-0000-0000-0000-000000000001',
       base_currency_id: SEED.currencies.inr,
       theme_preference: 'system',
+      reminder_timezone: 'Asia/Kolkata',
       dashboard_layout: [
         { id: 'cash-flow', w: 'large', pinned: true },
         { id: 'recent-transactions', w: 'medium', pinned: true },
@@ -536,6 +537,8 @@ export function initializeMockDatabase() {
       track_expenses: true,
     },
   ]);
+
+  seedTable('reminders', []);
 }
 
 // Fluent Mock Query Engine

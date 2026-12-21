@@ -8,6 +8,7 @@ import { Investments } from './investments';
 import { Insights } from './insights';
 import { Projects } from './projects';
 import { ProjectDetail } from './project-detail';
+import { Reminders } from './reminders';
 
 const hashHistory = createHashHistory();
 
@@ -57,6 +58,7 @@ export const projectDetailRoute = createRoute({
   path: '/projects/$projectId',
   component: ProjectDetail,
 });
+export const remindersRoute = createRoute({ getParentRoute: () => rootRoute, path: '/reminders', component: Reminders });
 
 // Add only core child routes to root
 const routeTree = rootRoute.addChildren([
@@ -68,6 +70,7 @@ const routeTree = rootRoute.addChildren([
   insightsRoute,
   projectsRoute,
   projectDetailRoute,
+  remindersRoute,
 ]);
 
 // Instantiate router using Hash History to prevent 404 reload errors on GitHub Pages
