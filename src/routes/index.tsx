@@ -6,7 +6,7 @@ import { computeAccountBalances, totalLiquidBalance } from '../lib/accountUtils'
 import { computeNetWorth } from '../lib/netWorth';
 import { fetchProjectsSafe, spentByProjectId, projectColor, untrackedProjectIdSet, isLedgerTransaction, projectIdSet } from '../lib/projects';
 import { useNavigate } from '@tanstack/react-router';
-import { Wallet, TrendingUp, Loader2, FileText, Filter, ArrowDownToLine, CreditCard, Check, Plus, BarChart3, ArrowLeftRight, ChevronDown, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Wallet, TrendingUp, Loader2, FileText, Filter, ArrowDownToLine, CreditCard, Check, Plus, BarChart3, ArrowLeftRight, ChevronDown, Eye, EyeOff, RefreshCw, AlarmClock } from 'lucide-react';
 import { NotificationsBell } from '../components/NotificationsBell';
 import { MobileProfileButton } from '../components/ui/MobileProfileButton';
 import { HeaderWash } from '../components/ui/SprayFlow';
@@ -609,6 +609,14 @@ export const Dashboard: React.FC = () => {
           <NotificationsBell className="!h-9 !w-9" />
           <button
             type="button"
+            aria-label="Reminders"
+            onClick={() => navigate({ to: '/reminders' })}
+            className="flex items-center justify-center h-9 w-9 rounded-xl clay-btn text-muted-foreground cursor-pointer"
+          >
+            <AlarmClock className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             aria-label="Log transaction"
             onClick={() => setTxFormOpen(true)}
             className="flex items-center justify-center h-9 w-9 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white cursor-pointer clay-btn"
@@ -623,6 +631,10 @@ export const Dashboard: React.FC = () => {
         <div className="flex justify-between items-center gap-3">
           <h1 className="page-title text-foreground m-0">Dashboard</h1>
           <div className="flex items-center gap-2 shrink-0">
+            <Button size="sm" variant="outline" onClick={() => navigate({ to: '/reminders' })} className="gap-1.5">
+              <AlarmClock className="h-3.5 w-3.5" />
+              Reminders
+            </Button>
             <Button size="sm" variant="outline" onClick={() => setTxFormOpen(true)} className="gap-1.5">
               <Plus className="h-3.5 w-3.5" />
               Log transaction

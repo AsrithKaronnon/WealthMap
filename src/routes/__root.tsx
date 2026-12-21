@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useRouterState, useNavigate } from '@tanstack/react-router';
 import { 
-  Home, Wallet, Target, Settings, FolderKanban, 
+  Home, Wallet, Target, Settings, FolderKanban, AlarmClock,
   ChevronLeft, ChevronRight, LogOut, Sun, Moon, 
   Monitor, AlertCircle, TrendingUp, WifiOff, Wifi, X, Eye, EyeOff
 } from 'lucide-react';
@@ -28,7 +28,8 @@ const navigationItems = [
   { label: 'Goals & Loans', path: '/goals', icon: Target, keywords: 'save bike bridal laptop target travel loan emi debt liability' },
   { label: 'Assets', path: '/investments', icon: TrendingUp, keywords: 'stocks market mutual funds gold fd property vehicle assets' },
   { label: 'Projects', path: '/projects', icon: FolderKanban, keywords: 'house wedding trip farm event build renovation project' },
-  { label: 'Settings', path: '/settings', icon: Settings, keywords: 'theme currencies reset local storage' },
+  { label: 'Reminders', path: '/reminders', icon: AlarmClock, keywords: 'telegram reminder alarm notify schedule' },
+  { label: 'Settings', path: '/settings', icon: Settings, keywords: 'theme currencies reset local storage telegram' },
 ];
 
 export const RootLayout: React.FC = () => {
@@ -484,7 +485,7 @@ export const RootLayout: React.FC = () => {
 
       <nav className="md:hidden mobile-bottom-nav clay fixed bottom-0 left-0 right-0 flex items-stretch px-1 pt-1 pb-[max(6px,env(safe-area-inset-bottom,0px))] z-40 select-none">
         <LayoutGroup>
-        {navigationItems.filter((item) => item.path !== '/settings').map((item) => {
+        {navigationItems.filter((item) => item.path !== '/settings' && item.path !== '/reminders').map((item) => {
           const Icon = item.icon;
           const isActive =
             item.path === '/projects'

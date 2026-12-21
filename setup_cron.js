@@ -59,6 +59,7 @@ async function main() {
     await client.query("SELECT cron.unschedule('networth-cron-job');").catch(() => {});
     await client.query("SELECT cron.unschedule('process-sips-job');").catch(() => {});
     await client.query("SELECT cron.unschedule('recurring-transactions-job');").catch(() => {});
+    await client.query("SELECT cron.unschedule('process-reminders-job');").catch(() => {});
 
     // Cron functions are deployed with --no-verify-jwt; auth is x-cron-secret only.
     // Schedule: 1:00 Asia/Kolkata ≈ 19:30 UTC previous day... use 19:30 UTC for ~1 AM IST
@@ -70,11 +71,11 @@ async function main() {
       "x-cron-secret": cronSecret,
     }).replace(/'/g, "''");
 
-    const scheduleJob = async (jobName, functionName) => {
+    const scheduleJob = async (jobName, functionName, schedule = '0 1 * * *') => {
       const sql = `
         SELECT cron.schedule(
             '${jobName}',
-            '0 1 * * *',
+            '${schedule}',
             $$
             SELECT net.http_post(
                 url:='${supabaseUrl}/functions/v1/${functionName}',
@@ -85,12 +86,13 @@ async function main() {
         );
       `;
       await client.query(sql);
-      console.log(`Scheduled ${jobName} → ${functionName}`);
+      console.log(`Scheduled ${jobName} → ${functionName} (${schedule})`);
     };
 
     await scheduleJob('networth-cron-job', 'networth-cron');
     await scheduleJob('process-sips-job', 'process-sips');
     await scheduleJob('recurring-transactions-job', 'process-recurring-transactions');
+    await scheduleJob('process-reminders-job', 'process-reminders', '* * * * *');
 
     console.log("All cron jobs successfully configured!");
 
